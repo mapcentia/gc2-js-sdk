@@ -468,7 +468,12 @@ const view = await maps.getMap('my_schema')
 // Only the provided properties are updated; null clears a value
 await maps.patchMap('my_schema', { center: [1386651, 7503372], zoom: 12 })
 await maps.patchMap('my_schema', { extent: null })
+
+// Without a token: the database is in the path. Never sends credentials.
+const publicView = await maps.getMapPublic('my_database', 'my_schema')
 ```
+
+`getMapPublic` returns the same shape as `getMap`. A schema without a stored view answers `{ center: null, zoom: null, extent: null }`.
 
 ## Schema tile settings (admin client)
 
@@ -652,6 +657,7 @@ Relation settings:
 - Booleans: `enable_ows`, `editable`, `base_layer`, `tile_cache`, `not_queryable`, `skip_conflict`, `enable_sql_filter`.
 - Text (`string | null`): `note`, `meta_url`, `legend_url`, `feature_id`.
 - Text, returned to the database owner only (absent for a sub-user): `wms_source`, `wms_client_epsgs`, `bitmap_source`, `trigger_table`.
+- Read-only: `_qgis` (whether QGIS Server draws the layer instead of MapServer), `_versioning` and `_children`.
 
 Column settings, under `fields[column]`:
 
@@ -660,7 +666,8 @@ Column settings, under `fields[column]`:
 
 Things to know:
 
-- Only the database owner may send relation settings (`403 SUPER_USER_ONLY`), and `getMetaDataPublic` never returns them. Column settings are returned by both reads.
+- Only the database owner may send relation settings (`403 SUPER_USER_ONLY`). `getMetaDataPublic` returns `base_layer`, `not_queryable`, `skip_conflict`, `meta_url`, `legend_url` and the read-only keys; the other settings, and `elasticsearch`, need a token. Column settings are returned by both reads.
+- A current server returns every key the route offers, with `null` or `false` for an unset one. Older servers leave unset keys out, so the types keep them optional.
 - `filter` on a column means "disable filtering": `true` = not filterable.
 - A column with `ignore: true` stays listed by `getMetaData`, so it can be switched back, and is left out of `getMetaDataPublic`.
 - A patch merges per column: sending one setting keeps the others, and a column patched without `properties` keeps its stored properties.
@@ -753,6 +760,16 @@ const some = await symbols.getSymbol(['arrow', 'circle']) // array, in the order
 ```
 
 `type` is `vector` (`points` is an outline, y grows downwards) or `ellipse` (the first point is the x and y radius). `anchorpoint` is absent on symbols that define none. An unknown name throws `CentiaApiError` `404 SYMBOL_NOT_FOUND`. A style's `symbol` is not limited to this list — it may also be an image URL or a `[column]` reference.
+
+`ServerOptions` wraps `/api/v4/options`: the server settings a map client needs before anyone has signed in. No token is needed and none is sent. It replaces the script `/api/v1/baselayerjs`.
+
+```ts
+const options = await new ServerOptions(http).getOptions()
+// { base_layers: [{ id: 'osm', name: 'OSM' }, ...], map_attribution: '...', sub_domains_for_tiles: null,
+//   open_id: null, client_keys: { bing: null, google: '...', digital_globe: null, here: null } }
+```
+
+All five keys are always present. A base layer has at least `id` and `name` and may carry more (`db`, `host`, `abstract`, ...). `open_id` is `null` when OpenID Connect is not configured and never holds a client secret. The keys in `client_keys` are the ones the browser itself sends to the provider.
 
 `Legends` wraps `/api/v4/legends`: the legend of one or more layers, with a small PNG icon per class. The endpoint accepts a Bearer token, HTTP Basic or no credentials; a token must belong to the `database` in the path (`401 TOKEN_DATABASE_MISMATCH` otherwise). An unknown database answers `404 DATABASE_NOT_FOUND`.
 

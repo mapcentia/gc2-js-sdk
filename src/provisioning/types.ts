@@ -645,6 +645,8 @@ export interface MetadataField {
   /** Template (Mustache) used to present the value. */
   template?: string | null;
   _type?: string;
+  /** The type with its modifiers, e.g. `character varying(255)`. */
+  _full_type?: string;
   _character_maximum_length?: number | null;
   _numeric_precision?: number | null;
   _numeric_scale?: number | null;
@@ -657,8 +659,10 @@ export interface MetadataField {
 }
 
 /**
- * Relation metadata as returned by `getMetaData`. The `_`-prefixed keys are read-only
- * catalog info; unset editable keys may be omitted by the server.
+ * Relation metadata as returned by `getMetaData` and `getMetaDataPublic`. The
+ * `_`-prefixed keys are read-only catalog info. A current server returns every
+ * key the route offers, with `null` or `false` for an unset one; older servers
+ * omit unset keys, so the keys stay optional here.
  */
 export interface MetadataRelation {
   title?: string | null;
@@ -669,8 +673,9 @@ export interface MetadataRelation {
   properties?: Record<string, unknown> | null;
   elasticsearch?: Record<string, unknown> | null;
   fields: Record<string, MetadataField>;
-  // --- Relation settings. Returned by getMetaData only (never by
-  // getMetaDataPublic), and only by servers that have them.
+  // --- Relation settings, only from servers that have them. getMetaDataPublic
+  // returns base_layer, not_queryable, skip_conflict, meta_url and legend_url;
+  // the rest need a token, and `elasticsearch` is returned with a token only.
   /**
    * Who may access the relation's data through the public services.
    * The read-only `_authentication` carries the same value.
@@ -719,6 +724,15 @@ export interface MetadataRelation {
   _coord_dimension?: number | null;
   _srid?: number | null;
   _authentication?: string;
+  /** Relations that reference this one, or null when there are none. */
+  _children?: unknown[] | null;
+  /** Whether versioning is on for the relation. */
+  _versioning?: boolean;
+  /**
+   * Whether QGIS Server draws the layer (from a QML or a QGIS project) instead
+   * of MapServer. Returned by both reads.
+   */
+  _qgis?: boolean;
   [key: string]: unknown;
 }
 

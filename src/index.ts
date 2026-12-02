@@ -34,6 +34,7 @@ import { Configurations } from "./configurations/Configurations"
 import { Symbols } from "./symbols/Symbols"
 import { Workflow } from "./workflow/Workflow"
 import { Legends, legendImageUrl } from "./legends/Legends"
+import { ServerOptions } from "./options/ServerOptions"
 import { Features } from "./features/Features"
 import { Snapshots } from "./snapshots/Snapshots"
 import { Scheduler } from "./scheduler/Scheduler"
@@ -74,6 +75,7 @@ export {
     Workflow,
     Legends,
     legendImageUrl,
+    ServerOptions,
     Features,
     Snapshots,
     Scheduler,
@@ -202,6 +204,7 @@ export type { Configuration, CreateConfigurationRequest, PatchConfigurationReque
 export type { SymbolInfo } from "./symbols/Symbols";
 export type { WorkflowRole, WorkflowRoleName, WorkflowItem, GetWorkflowItemOptions, WorkflowLogEntry, GetWorkflowLogOptions } from "./workflow/Workflow";
 export type { Legend, LegendClass } from "./legends/Legends";
+export type { ServerOptionsResponse, OptionsBaseLayer, OptionsOpenId, OptionsClientKeys } from "./options/ServerOptions";
 export type { GeoJsonGeometry, GeoJsonFeature, GeoJsonFeatureCollection, FeatureKey, FeatureSrsOptions, PatchFeatureOptions } from "./features/Features";
 export type { SnapshotStatus, SnapshotFormat, SnapshotDate, SnapshotFormatResult, SnapshotRequest, SnapshotAccepted, SnapshotColumn, SnapshotJob, RelationSnapshotFile, RelationSnapshot, RelationSnapshotDetails, GetSnapshotsOptions, WaitForSnapshotOptions, SnapshotDataOptions, SnapshotCatalogRebuildStatus, SnapshotCatalogRebuildAccepted, SnapshotCatalogRebuild } from "./snapshots/Snapshots";
 export type { SchedulerRunStatus, SchedulerJobInput, PatchSchedulerJobRequest, SchedulerJob, SchedulerJobsCreated, SchedulerRun, PostSchedulerRunRequest, SchedulerRunAccepted, SchedulerRunStopped, GetSchedulerRunsOptions } from "./scheduler/Scheduler";

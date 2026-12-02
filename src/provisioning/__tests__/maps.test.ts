@@ -38,6 +38,40 @@ describe('Maps', () => {
     expect(result).toEqual(config);
   });
 
+  it('getMapPublic sends GET to the database map endpoint without credentials', async () => {
+    const config = { center: [11.96, 56.09], zoom: 5.8, extent: [4.7, 53.6, 19.2, 58.4] };
+    const fetchFn = mockFetch(200, config);
+    const client = createClient(fetchFn);
+
+    const result = await client.provisioning.maps.getMapPublic('my_database', 'my_schema');
+
+    const [url, init] = lastCall(fetchFn);
+    expect(url).toBe('https://api.example.com/api/v4/map/database/my_database/schema/my_schema');
+    expect(init.method).toBe('GET');
+    const headers = init.headers as Record<string, string>;
+    expect(headers['Authorization']).toBeUndefined();
+    expect(headers['Content-Type']).toBeUndefined();
+    expect(result).toEqual(config);
+  });
+
+  it('getMapPublic encodes database and schema', async () => {
+    const fetchFn = mockFetch(200, { center: null, zoom: null, extent: null });
+    const client = createClient(fetchFn);
+
+    const result = await client.provisioning.maps.getMapPublic('my db', 'my/schema');
+
+    expect(lastCall(fetchFn)[0]).toBe('https://api.example.com/api/v4/map/database/my%20db/schema/my%2Fschema');
+    expect(result).toEqual({ center: null, zoom: null, extent: null });
+  });
+
+  it('getMapPublic throws CentiaApiError on an error answer', async () => {
+    const fetchFn = mockFetch(404, { success: false, message: 'Database not found', code: 404, errorCode: 'DATABASE_NOT_FOUND' });
+    const client = createClient(fetchFn);
+
+    await expect(client.provisioning.maps.getMapPublic('nope', 'my_schema'))
+      .rejects.toMatchObject({ status: 404, code: 'DATABASE_NOT_FOUND' });
+  });
+
   it('patchMap sends PATCH 303 with partial body and returns location', async () => {
     const fetchFn = mockFetch(303, null, { location: '/api/v4/map/schema/my_schema' });
     const client = createClient(fetchFn);

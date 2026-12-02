@@ -18,6 +18,20 @@ export default class Maps {
     });
   }
 
+  /**
+   * Get the map view configuration (center, zoom, extent) for a schema without a
+   * token: the token-less sibling of getMap, with the database in the path.
+   * Never sends credentials.
+   */
+  async getMapPublic(database: string, schema: string): Promise<MapConfig> {
+    return this.client.request<MapConfig>({
+      path: `api/v4/map/database/${encodeURIComponent(database)}/schema/${encodeURIComponent(schema)}`,
+      method: 'GET',
+      contentType: null,
+      anonymous: true,
+    });
+  }
+
   /** Set the map view configuration for a schema. Only the provided properties are updated; `null` clears a value. */
   async patchMap(schema: string, body: MapConfig): Promise<LocationResponse> {
     const res = await this.client.requestFull({
