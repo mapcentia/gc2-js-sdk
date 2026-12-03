@@ -871,6 +871,15 @@ await features.deleteFeature('my_schema', 'my_table', 1)
 await features.deleteFeature('my_schema', 'my_table', [1, 2, 3])
 ```
 
+Each method has a token-less twin that takes the database first and never sends credentials: `getFeaturePublic`, `postFeaturePublic`, `patchFeaturePublic` and `deleteFeaturePublic`.
+
+```ts
+const feature = await features.getFeaturePublic('my_database', 'my_schema', 'my_table', 1)
+await features.postFeaturePublic('my_database', 'my_schema', 'my_table', { type: 'Feature', geometry, properties: { name: 'a' } })
+```
+
+Access follows the layer's `authentication` setting: `None` allows reading and writing, `Write` reading only, `Read/write` nothing. A refusal throws `CentiaApiError` `403 AUTHENTICATION_REQUIRED`. An unknown database is `404 DATABASE_NOT_FOUND`, an unknown table `404 TABLE_NOT_FOUND`. `Location` points at the token-less route.
+
 `srs` on `postFeature`/`patchFeature` declares the SRID of the *incoming* geometry. Reading requires a key — use the SQL or WFS APIs to query whole collections. PUT is not supported.
 
 ## Versioning and workflow

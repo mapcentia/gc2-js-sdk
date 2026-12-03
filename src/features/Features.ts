@@ -46,13 +46,27 @@ export interface PatchFeatureOptions extends FeatureSrsOptions {
   feature?: string | number;
 }
 
-function featurePath(schema: string, table: string, feature?: FeatureKey): string {
-  const base = `api/v4/schemas/${encodeURIComponent(schema)}/tables/${encodeURIComponent(table)}/features`;
+function withKeys(base: string, feature?: FeatureKey): string {
   if (feature === undefined) {
     return base;
   }
   const keys = Array.isArray(feature) ? feature : [feature];
   return `${base}/${keys.map((k) => encodeURIComponent(String(k))).join(',')}`;
+}
+
+function featurePath(schema: string, table: string, feature?: FeatureKey): string {
+  return withKeys(`api/v4/schemas/${encodeURIComponent(schema)}/tables/${encodeURIComponent(table)}/features`, feature);
+}
+
+function publicFeaturePath(database: string, schema: string, table: string, feature?: FeatureKey): string {
+  return withKeys(
+    `api/v4/features/database/${encodeURIComponent(database)}/schemas/${encodeURIComponent(schema)}/tables/${encodeURIComponent(table)}`,
+    feature,
+  );
+}
+
+function srsQuery(options?: FeatureSrsOptions): Record<string, string> | undefined {
+  return options?.srs !== undefined ? { srs: String(options.srs) } : undefined;
 }
 
 /**
@@ -83,7 +97,7 @@ export class Features {
     return this.client.request({
       path: featurePath(schema, table, feature),
       method: 'GET',
-      query: options?.srs !== undefined ? { srs: String(options.srs) } : undefined,
+      query: srsQuery(options),
     });
   }
 
@@ -102,7 +116,7 @@ export class Features {
       path: featurePath(schema, table),
       method: 'POST',
       body,
-      query: options?.srs !== undefined ? { srs: String(options.srs) } : undefined,
+      query: srsQuery(options),
       expectedStatus: 201,
     });
     return { location: res.getHeader('Location') ?? '' };
@@ -123,7 +137,7 @@ export class Features {
       path: featurePath(schema, table, options?.feature),
       method: 'PATCH',
       body,
-      query: options?.srs !== undefined ? { srs: String(options.srs) } : undefined,
+      query: srsQuery(options),
       expectedStatus: 303,
     });
     return { location: res.getHeader('Location') ?? '' };
@@ -139,6 +153,77 @@ export class Features {
       path: featurePath(schema, table, feature),
       method: 'DELETE',
       expectedStatus: 204,
+    });
+  }
+
+  // ----- Token-less routes: the database is in the path and no credentials
+  // are sent. Access follows the layer's `authentication` setting: `None`
+  // allows reading and writing, `Write` reading only, `Read/write` nothing.
+  // A refusal is `403 AUTHENTICATION_REQUIRED`.
+
+  /** As `getFeature`, without a token. */
+  async getFeaturePublic<P = Record<string, unknown>>(
+    database: string,
+    schema: string,
+    table: string,
+    feature: FeatureKey,
+    options?: FeatureSrsOptions,
+  ): Promise<GeoJsonFeature<P> | GeoJsonFeatureCollection<P>> {
+    return this.client.request({
+      path: publicFeaturePath(database, schema, table, feature),
+      method: 'GET',
+      query: srsQuery(options),
+      contentType: null,
+      anonymous: true,
+    });
+  }
+
+  /** As `postFeature`, without a token. The layer's `authentication` must be `None`. */
+  async postFeaturePublic(
+    database: string,
+    schema: string,
+    table: string,
+    body: GeoJsonFeature | GeoJsonFeatureCollection,
+    options?: FeatureSrsOptions,
+  ): Promise<LocationResponse> {
+    const res = await this.client.requestFull({
+      path: publicFeaturePath(database, schema, table),
+      method: 'POST',
+      body,
+      query: srsQuery(options),
+      expectedStatus: 201,
+      anonymous: true,
+    });
+    return { location: res.getHeader('Location') ?? '' };
+  }
+
+  /** As `patchFeature`, without a token. The layer's `authentication` must be `None`. */
+  async patchFeaturePublic(
+    database: string,
+    schema: string,
+    table: string,
+    body: GeoJsonFeature | GeoJsonFeatureCollection,
+    options?: PatchFeatureOptions,
+  ): Promise<LocationResponse> {
+    const res = await this.client.requestFull({
+      path: publicFeaturePath(database, schema, table, options?.feature),
+      method: 'PATCH',
+      body,
+      query: srsQuery(options),
+      expectedStatus: 303,
+      anonymous: true,
+    });
+    return { location: res.getHeader('Location') ?? '' };
+  }
+
+  /** As `deleteFeature`, without a token. The layer's `authentication` must be `None`. */
+  async deleteFeaturePublic(database: string, schema: string, table: string, feature: FeatureKey): Promise<void> {
+    await this.client.request({
+      path: publicFeaturePath(database, schema, table, feature),
+      method: 'DELETE',
+      expectedStatus: 204,
+      contentType: null,
+      anonymous: true,
     });
   }
 }

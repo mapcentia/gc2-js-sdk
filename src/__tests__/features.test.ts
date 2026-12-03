@@ -142,4 +142,60 @@ describe('Features', () => {
     expect(url).toBe('https://api.example.com/api/v4/schemas/my_schema/tables/my_table/features/1,2,3');
     expect(init.method).toBe('DELETE');
   });
+
+  describe('token-less routes', () => {
+    const base = 'https://api.example.com/api/v4/features/database/my_db/schemas/my_schema/tables/my_table';
+    const feature = { type: 'Feature' as const, geometry: point, properties: { name: 'a' } };
+    const noAuth = (init: RequestInit) => expect((init.headers as Record<string, string>)['Authorization']).toBeUndefined();
+
+    it('getFeaturePublic sends GET with keys and srs, without credentials', async () => {
+      const fetchFn = mockFetch(200, feature);
+      const result = await new Features(createHttp(fetchFn)).getFeaturePublic('my_db', 'my_schema', 'my_table', [1, 'a b'], { srs: 25832 });
+      const [url, init] = lastCall(fetchFn);
+      expect(url).toBe(`${base}/1,a%20b?srs=25832`);
+      expect(init.method).toBe('GET');
+      noAuth(init);
+      expect(result).toEqual(feature);
+    });
+
+    it('postFeaturePublic sends POST 201 and returns location', async () => {
+      const fetchFn = mockFetch(201, null, { location: `${base}/7` });
+      const result = await new Features(createHttp(fetchFn)).postFeaturePublic('my_db', 'my_schema', 'my_table', feature);
+      const [url, init] = lastCall(fetchFn);
+      expect(url).toBe(base);
+      expect(init.method).toBe('POST');
+      expect(JSON.parse(init.body as string)).toEqual(feature);
+      noAuth(init);
+      expect(result.location).toBe(`${base}/7`);
+    });
+
+    it('patchFeaturePublic sends PATCH 303 with and without a key in the path', async () => {
+      const fetchFn = mockFetch(303, null, { location: `${base}/7` });
+      const features = new Features(createHttp(fetchFn));
+      expect((await features.patchFeaturePublic('my_db', 'my_schema', 'my_table', feature, { feature: 7 })).location).toBe(`${base}/7`);
+      let [url, init] = lastCall(fetchFn);
+      expect(url).toBe(`${base}/7`);
+      expect(init.method).toBe('PATCH');
+      noAuth(init);
+
+      await features.patchFeaturePublic('my_db', 'my_schema', 'my_table', feature);
+      [url, init] = lastCall(fetchFn);
+      expect(url).toBe(base);
+    });
+
+    it('deleteFeaturePublic sends DELETE 204 without credentials', async () => {
+      const fetchFn = mockFetch(204, null);
+      await new Features(createHttp(fetchFn)).deleteFeaturePublic('my_db', 'my_schema', 'my_table', [1, 2]);
+      const [url, init] = lastCall(fetchFn);
+      expect(url).toBe(`${base}/1,2`);
+      expect(init.method).toBe('DELETE');
+      noAuth(init);
+    });
+
+    it('a refusal throws CentiaApiError 403 AUTHENTICATION_REQUIRED', async () => {
+      const fetchFn = mockFetch(403, { message: 'Credentials are needed to write this layer', errorCode: 'AUTHENTICATION_REQUIRED' });
+      await expect(new Features(createHttp(fetchFn)).deleteFeaturePublic('my_db', 'my_schema', 'my_table', 1))
+        .rejects.toMatchObject({ status: 403, code: 'AUTHENTICATION_REQUIRED' });
+    });
+  });
 });
