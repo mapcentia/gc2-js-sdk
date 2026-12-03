@@ -4,7 +4,7 @@
  * @license    https://opensource.org/license/mit  The MIT License
  */
 
-import type { CentiaClientConfig, CentiaAuth, RequestOptions, RawRequestOptions, FullResponse } from './types';
+import type { CentiaClientConfig, CentiaAuth, RequestOptions, RawRequestOptions, RequestAbortOptions, FullResponse } from './types';
 import { CentiaApiError } from './errors';
 
 function expectedStatuses(expected: number | number[] | undefined): number[] {
@@ -20,6 +20,35 @@ function expectedStatuses(expected: number | number[] | undefined): number[] {
 function errorCodeOf(parsed: any): string | undefined {
   if (typeof parsed?.errorCode === 'string') return parsed.errorCode;
   return typeof parsed?.code === 'string' ? parsed.code : undefined;
+}
+
+/**
+ * Combine a caller's signal with a timeout. `clearTimer` stops the timeout but
+ * keeps the caller's signal linked (for a body that is still being read);
+ * `release` drops both.
+ */
+function abortScope(opts: RequestAbortOptions): { signal?: AbortSignal; clearTimer(): void; release(): void } {
+  const { signal, timeoutMs } = opts;
+  if (timeoutMs === undefined) {
+    return { signal, clearTimer: () => {}, release: () => {} };
+  }
+  const controller = new AbortController();
+  const onAbort = () => controller.abort(signal?.reason);
+  if (signal?.aborted) onAbort();
+  else signal?.addEventListener('abort', onAbort, { once: true });
+  const timer = setTimeout(
+    () => controller.abort(new DOMException(`Request timed out after ${timeoutMs} ms`, 'TimeoutError')),
+    timeoutMs,
+  );
+  const clearTimer = () => clearTimeout(timer);
+  return {
+    signal: controller.signal,
+    clearTimer,
+    release: () => {
+      clearTimer();
+      signal?.removeEventListener('abort', onAbort);
+    },
+  };
 }
 
 /**
@@ -70,60 +99,81 @@ export class CentiaHttpClient {
         : opts.body as BodyInit;
     }
 
-    const response = await this.fetchFn(url, init);
+    const scope = abortScope(opts);
+    if (scope.signal) init.signal = scope.signal;
 
-    // In browsers, redirect: 'manual' returns an opaque-redirect response
-    // with status 0 and inaccessible headers. Detect this and synthesize
-    // the expected result instead of falling through to handleResponse.
-    if (response.type === 'opaqueredirect') {
-      if (expectedStatuses(opts.expectedStatus).includes(303)) {
-        return {
-          body: null as T,
-          status: 303,
-          getHeader: (name: string) => name.toLowerCase() === 'location' ? response.url : null,
-        };
+    try {
+      const response = await this.fetchFn(url, init);
+
+      // In browsers, redirect: 'manual' returns an opaque-redirect response
+      // with status 0 and inaccessible headers. Detect this and synthesize
+      // the expected result instead of falling through to handleResponse.
+      if (response.type === 'opaqueredirect') {
+        if (expectedStatuses(opts.expectedStatus).includes(303)) {
+          return {
+            body: null as T,
+            status: 303,
+            getHeader: (name: string) => name.toLowerCase() === 'location' ? response.url : null,
+          };
+        }
       }
-    }
 
-    const body = await this.handleResponse<T>(response, opts, url);
-    return {
-      body,
-      status: response.status,
-      getHeader: (name: string) => response.headers.get(name),
-    };
+      const body = await this.handleResponse<T>(response, opts, url, scope.signal);
+      return {
+        body,
+        status: response.status,
+        getHeader: (name: string) => response.headers.get(name),
+      };
+    } finally {
+      scope.release();
+    }
   }
 
   /**
-   * Execute a request and return the raw Response without consuming the body.
-   * For binary endpoints (file downloads): follows redirects (a presigned
-   * storage URL — the fetch spec strips Authorization on cross-origin
-   * redirects), sends no Content-Type, and supports extra request headers
-   * such as Range. Throws CentiaApiError on a status not in expectedStatus.
+   * Execute a request and return the raw Response without consuming the body,
+   * so the caller can read it as a stream, a blob or text. For binary and
+   * streamed endpoints: follows redirects (a presigned storage URL — the fetch
+   * spec strips Authorization on cross-origin redirects), sends a Content-Type
+   * only with a body, and supports extra request headers such as Range.
+   * Throws CentiaApiError on a status not in expectedStatus.
    */
   async requestRaw(opts: RawRequestOptions): Promise<Response> {
     const url = this.buildUrl(opts.path, opts.query);
     const headers: Record<string, string> = {
       'Accept': opts.accept ?? '*/*',
     };
-    if (this.auth.getAccessToken) {
+    if (!opts.anonymous && this.auth.getAccessToken) {
       const token = await this.auth.getAccessToken();
       if (token) {
         headers['Authorization'] = `Bearer ${token}`;
       }
     }
-    if (this.auth.getHeaders) {
+    if (!opts.anonymous && this.auth.getHeaders) {
       Object.assign(headers, await this.auth.getHeaders());
     }
     if (this.userAgent && typeof navigator === 'undefined') {
       headers['User-Agent'] = this.userAgent;
     }
+    const init: RequestInit = { method: opts.method, headers, redirect: 'follow' };
+    if (opts.body !== undefined && opts.body !== null) {
+      headers['Content-Type'] = 'application/json';
+      init.body = JSON.stringify(opts.body);
+    }
     Object.assign(headers, opts.headers);
 
-    const response = await this.fetchFn(url, {
-      method: opts.method,
-      headers,
-      redirect: 'follow',
-    });
+    const scope = abortScope(opts);
+    if (scope.signal) init.signal = scope.signal;
+
+    let response: Response;
+    try {
+      response = await this.fetchFn(url, init);
+    } catch (e) {
+      scope.release();
+      throw e;
+    }
+    // The response has started: the time limit is met, but the caller's
+    // signal must still be able to cancel the body.
+    scope.clearTimer();
 
     const expected = opts.expectedStatus ?? [200];
     if (!expected.includes(response.status)) {
@@ -206,14 +256,17 @@ export class CentiaHttpClient {
     response: Response,
     opts: RequestOptions,
     url: string,
+    signal?: AbortSignal,
   ): Promise<T> {
     const expected = expectedStatuses(opts.expectedStatus);
 
     let bodyText = '';
     try {
       bodyText = await response.text();
-    } catch {
-      // Body read errors are handled below
+    } catch (e) {
+      // An abort while the body is read must surface as such
+      if (signal?.aborted) throw signal.reason ?? e;
+      // Other body read errors are handled below
     }
 
     let parsed: any = null;

@@ -27,8 +27,20 @@ export interface CentiaClientConfig {
   userAgent?: string;
 }
 
+/** Cancelling and time-limiting a request. */
+export interface RequestAbortOptions {
+  /** Aborts the request when signalled; the call rejects with the signal's reason (an `AbortError` by default). */
+  signal?: AbortSignal;
+  /**
+   * Aborts the request after this many milliseconds; the call rejects with a
+   * `TimeoutError` DOMException. For a raw request the limit covers the time
+   * until the response starts, not the reading of its body.
+   */
+  timeoutMs?: number;
+}
+
 /** Options for a single HTTP request via CentiaHttpClient. */
-export interface RequestOptions {
+export interface RequestOptions extends RequestAbortOptions {
   /** URL path relative to baseUrl (e.g. "api/v4/sql"). Leading slash is stripped. */
   path: string;
   /** HTTP method. */
@@ -48,11 +60,15 @@ export interface RequestOptions {
 }
 
 /** Options for a raw request via CentiaHttpClient.requestRaw(). */
-export interface RawRequestOptions {
+export interface RawRequestOptions extends RequestAbortOptions {
   /** URL path relative to baseUrl. Leading slash is stripped. */
   path: string;
   /** HTTP method. */
-  method: 'GET' | 'HEAD';
+  method: 'GET' | 'HEAD' | 'POST';
+  /** Request body (POST). Serialized as JSON and sent with Content-Type application/json. */
+  body?: unknown;
+  /** When true, no auth is applied (no token, no auth headers). For token-less public endpoints. */
+  anonymous?: boolean;
   /** Query parameters appended to the URL. */
   query?: Record<string, string>;
   /** Accept header. Defaults to the wildcard media type. */

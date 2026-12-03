@@ -106,7 +106,7 @@ export type {
     PgTypes,
 }
 
-export type { CentiaClientConfig, CentiaAuth, RequestOptions, RawRequestOptions, FullResponse } from "./http/types";
+export type { CentiaClientConfig, CentiaAuth, RequestOptions, RawRequestOptions, RequestAbortOptions, FullResponse } from "./http/types";
 export type { CentiaApiErrorOptions } from "./http/errors";
 export type { CentiaHttpClient } from "./http/client";
 export type { CentiaAdminClient } from "./admin";

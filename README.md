@@ -179,7 +179,7 @@ Notes:
 Execute parameterized SQL against GC2.
 
 - Class: `new Sql()`
-- Method: `exec(request: SqlRequest): Promise<SqlResponse>`
+- Methods: `exec(request: SqlRequest, options?): Promise<SqlResponse>` and `execRaw(request: SqlRequest, options?): Promise<Response>`
 - Endpoint: `POST https://api.gc2.io/api/v4/sql`
 
 Types (simplified):
@@ -188,6 +188,11 @@ Types (simplified):
     - `params?`: object with values for placeholders
     - `type_hints?`: optional explicit type hints
     - `type_formats?`: optional per-column format strings
+    - `output_format?`: `json` (default), `geojson`, `csv`, `ccsv`, `ndjson`, `excel` or `ogr/<format>`
+    - `srs?`: EPSG code of the geometry in the output, as a number (default 4326)
+    - `geo_format?`: `'wkt'` or `'geojson'` — how geometry is written in `csv` and `excel`; left out, those formats come without the geometry columns
+    - `base64?`: `true` when `q` is base64url encoded
+    - `id?`: returned unchanged in the response
 - `SqlResponse` has:
     - `schema`: a map of column name -> `{ type: string, array: boolean }`
     - `data`: an array of rows (records)
@@ -231,6 +236,41 @@ interface Row extends PgTypes.DataRow {
 // res: PgTypes.SqlResponse<Row>
 const res = await sql.exec({ q: "...", params: payload }) as PgTypes.SqlResponse<Row>;
 ```
+
+### Cancelling, timeouts and streaming
+
+`exec` takes an optional `{ signal, timeoutMs }`. An aborted call rejects with the signal's reason (an `AbortError` by default), a timed out one with a `TimeoutError`:
+
+```ts
+const controller = new AbortController();
+const pending = sql.exec({ q: "select * from my_schema.roads" }, { signal: controller.signal, timeoutMs: 30000 });
+controller.abort(); // e.g. when the layer is switched off
+```
+
+`exec` returns parsed JSON, so use it with `output_format` `json` (the default) only. For the other formats `execRaw` returns the `Response` without reading its body:
+
+```ts
+// ndjson: one GeoJSON feature per line, read as it arrives
+const res = await sql.execRaw({ q: "select * from my_schema.roads", output_format: "ndjson", srs: 3857 }, { signal });
+const reader = res.body!.pipeThrough(new TextDecoderStream()).getReader();
+let buffer = "";
+for (;;) {
+  const { done, value } = await reader.read();
+  if (done) break;
+  const lines = (buffer + value).split("\n");
+  buffer = lines.pop()!;
+  for (const line of lines) if (line.trim()) addFeature(JSON.parse(line));
+}
+
+// A file download
+const file = await (await sql.execRaw({ q: "select * from my_schema.roads", output_format: "excel", geo_format: "wkt" })).blob();
+```
+
+With `execRaw` the `signal` also cancels the reading of the body, while `timeoutMs` only covers the time until the response starts. A status other than 200 throws `CentiaApiError`. A server rejects body fields it does not know with `400`, and `srs` must be a number.
+
+`SqlNoToken` has the same pair for the token-less route, `postSqlNoToken(database, body, options?)` and `postSqlNoTokenRaw(database, body, options?)`. Neither sends credentials, even when the client has a token. The call is anonymous: relations whose `authentication` is `Write` can be read, everything else and all writing is refused with `403`. An unknown database answers `404 DATABASE_NOT_FOUND`.
+
+`signal` and `timeoutMs` are also options of `CentiaHttpClient.request`, `requestFull` and `requestRaw`, and `requestRaw` accepts `POST` with a JSON `body`.
 
 ## SQL Builder
 

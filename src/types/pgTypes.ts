@@ -92,6 +92,23 @@ export interface SqlRequest<Params extends Record<string, unknown> = Record<stri
     params?: Params[];
     type_hints?: Record<string, string>;   // e.g. { my_tsrange: "tsrange[]" }
     type_formats?: Record<string, string>; // e.g. { my_timestamp: "l jS Y \\a\\t H:i:s" }
+    /** Returned unchanged in the response. The server generates a UUID when omitted. */
+    id?: string;
+    /**
+     * `json` (default), `geojson`, `csv`, `ccsv`, `ndjson`, `excel` or `ogr/<format>`
+     * (e.g. `ogr/ESRI Shape`). Only `json` gives a `SqlResponse`: read the other
+     * formats with `Sql.execRaw()`. `ccsv` and `ndjson` are streamed.
+     */
+    output_format?: string;
+    /** EPSG code of the geometry in the output. Default 4326. Must be a number. */
+    srs?: number;
+    /**
+     * How geometry is written in the `csv` and `excel` formats. Left out, those
+     * formats come without the geometry columns.
+     */
+    geo_format?: 'wkt' | 'geojson';
+    /** true when `q` is base64url encoded. */
+    base64?: boolean;
 }
 
 export interface SqlResponse<Row extends DataRow = DataRow> {
