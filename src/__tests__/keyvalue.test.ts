@@ -112,4 +112,38 @@ describe('Keyvalue', () => {
     expect(url).toBe('https://api.example.com/api/v4/keyvalue/mykey');
     expect(init.method).toBe('DELETE');
   });
+
+  it('getKeyvalue lists by prefix', async () => {
+    const entries = [{ id: 1, key: 'state_snapshot_a', value: {}, owner: 'alice', public: false }];
+    const fetchFn = mockFetch(200, entries);
+    const kv = new Keyvalue(createHttp(fetchFn));
+
+    expect(await kv.getKeyvalue({ prefix: 'state_snapshot_' })).toEqual(entries);
+    expect(lastCall(fetchFn)[0]).toBe('https://api.example.com/api/v4/keyvalue?prefix=state_snapshot_');
+
+    await kv.getKeyvalue({});
+    expect(lastCall(fetchFn)[0]).toBe('https://api.example.com/api/v4/keyvalue');
+  });
+
+  it('getKeyvaluePublic reads one key without credentials, with optional paths', async () => {
+    const entry = { id: 1, key: 'app settings', value: { theme: 'dark' }, owner: 'alice', public: true };
+    const fetchFn = mockFetch(200, entry);
+    const kv = new Keyvalue(createHttp(fetchFn));
+
+    expect(await kv.getKeyvaluePublic('my_db', 'app settings')).toEqual(entry);
+    let [url, init] = lastCall(fetchFn);
+    expect(url).toBe('https://api.example.com/api/v4/keyvalue/database/my_db/app%20settings');
+    expect(init.method).toBe('GET');
+    expect((init.headers as Record<string, string>)['Authorization']).toBeUndefined();
+
+    await kv.getKeyvaluePublic('my_db', 'app', ['user.name', 'theme']);
+    [url] = lastCall(fetchFn);
+    expect(url).toBe('https://api.example.com/api/v4/keyvalue/database/my_db/app?paths=user.name%2Ctheme');
+  });
+
+  it('getKeyvaluePublic throws CentiaApiError for a private or unknown key', async () => {
+    const fetchFn = mockFetch(404, { message: 'Key not found', errorCode: 'KEY_NOT_FOUND' });
+    await expect(new Keyvalue(createHttp(fetchFn)).getKeyvaluePublic('my_db', 'secret'))
+      .rejects.toMatchObject({ status: 404, code: 'KEY_NOT_FOUND' });
+  });
 });

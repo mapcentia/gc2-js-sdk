@@ -737,6 +737,9 @@ const entry = await kv.getKeyvalue<{ theme: string }>('app_settings')
 // List all keys visible to the caller
 const entries = await kv.getKeyvalue()
 
+// Only keys that start with a text (plain text, not a pattern)
+const snapshots = await kv.getKeyvalue({ prefix: 'state_snapshot_' })
+
 // Project only named JSON sub-trees of the value (dot notation, result keyed by path)
 const { value } = await kv.getKeyvalue('app_settings', ['user.name', 'theme'])
 // { 'user.name': 'Alice', theme: 'dark' }
@@ -747,6 +750,15 @@ await kv.patchKeyvalue('app_settings', { public: true })
 // Delete (204)
 await kv.deleteKeyvalue('app_settings')
 ```
+
+`getKeyvaluePublic` reads one key without a token; the database is in the path and no credentials are sent:
+
+```ts
+const entry = await kv.getKeyvaluePublic<{ theme: string }>('my_database', 'app_settings')
+const { value } = await kv.getKeyvaluePublic('my_database', 'app_settings', ['theme'])
+```
+
+Only `public` keys answer (and legacy keys without an owner). A private or unknown key throws `CentiaApiError` `404 KEY_NOT_FOUND`, an unknown database `404 DATABASE_NOT_FOUND`. There is no token-less list and no token-less writing. `prefix` and `getKeyvaluePublic` need a server that has them.
 
 Access model: super users have full CRUD on all keys; sub-users can read their own keys plus all `public` keys, and can only create/update/delete their own. `owner` is always set server-side from the token and cannot be sent in the body; legacy keys without an owner are treated as public and super-owned.
 

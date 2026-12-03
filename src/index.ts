@@ -199,7 +199,7 @@ export type { WfsGetParams, WfsPathOptions } from "./ogc/Wfs";
 export type { MapcacheParams, DeleteMapcacheTilesetOptions, MapcacheTilesetDeleteResult, MapcacheTilesetSeedJob, MapcacheTilesetWipeStarted, MapcacheTilesetWipeCompleted } from "./ogc/Mapcache";
 export { OGC_CRS84, ogcEpsgCrs } from "./ogc/Ogc";
 export type { OgcLink, OgcLandingPage, OgcConformance, OgcExtent, OgcCollection, OgcCollections, OgcFeature, OgcFeatureCollection, OgcCollectionsOptions, OgcBbox, OgcSpatialOptions, OgcItemsOptions, OgcItemOptions, OgcMapOptions } from "./ogc/Ogc";
-export type { KeyvalueEntry, CreateKeyvalueRequest, PatchKeyvalueRequest, KeyvalueProjection } from "./keyvalue/Keyvalue";
+export type { KeyvalueEntry, CreateKeyvalueRequest, PatchKeyvalueRequest, KeyvalueProjection, ListKeyvalueOptions } from "./keyvalue/Keyvalue";
 export type { Configuration, CreateConfigurationRequest, PatchConfigurationRequest, CreateConfigurationResponse } from "./configurations/Configurations";
 export type { SymbolInfo } from "./symbols/Symbols";
 export type { WorkflowRole, WorkflowRoleName, WorkflowItem, GetWorkflowItemOptions, WorkflowLogEntry, GetWorkflowLogOptions } from "./workflow/Workflow";

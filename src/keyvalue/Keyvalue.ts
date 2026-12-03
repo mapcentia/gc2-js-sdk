@@ -48,16 +48,34 @@ export interface KeyvalueProjection {
  * const entry = await kv.getKeyvalue('settings');
  * ```
  */
+/** Options for listing keys. */
+export interface ListKeyvalueOptions {
+  /**
+   * Only keys that start with this text, e.g. `state_snapshot_`. Plain text,
+   * not a pattern. Needs a server that has the parameter.
+   */
+  prefix?: string;
+}
+
 export class Keyvalue {
   constructor(private readonly client: CentiaHttpClient) {}
 
   async getKeyvalue(): Promise<KeyvalueEntry[]>;
   async getKeyvalue<T = unknown>(key: string): Promise<KeyvalueEntry<T>>;
   async getKeyvalue(key: string, paths: string | string[]): Promise<KeyvalueProjection>;
+  /** List the keys that start with `options.prefix`. */
+  async getKeyvalue(options: ListKeyvalueOptions): Promise<KeyvalueEntry[]>;
   async getKeyvalue<T = unknown>(
-    key?: string,
+    key?: string | ListKeyvalueOptions,
     paths?: string | string[],
   ): Promise<KeyvalueEntry<T> | KeyvalueEntry[] | KeyvalueProjection> {
+    if (key != null && typeof key === 'object') {
+      return this.client.request({
+        path: 'api/v4/keyvalue',
+        method: 'GET',
+        query: key.prefix ? { prefix: key.prefix } : undefined,
+      });
+    }
     const path = key != null
       ? `api/v4/keyvalue/${encodeURIComponent(key)}`
       : 'api/v4/keyvalue';
@@ -66,6 +84,30 @@ export class Keyvalue {
       path,
       method: 'GET',
       query: pathsParam ? { paths: pathsParam } : undefined,
+    });
+  }
+
+  /**
+   * Get one key without a token; the database is in the path and no
+   * credentials are sent. Only public keys answer (and keys without an owner):
+   * a private or unknown key is `404 KEY_NOT_FOUND`. There is no token-less
+   * list and no token-less writing.
+   */
+  async getKeyvaluePublic<T = unknown>(database: string, key: string): Promise<KeyvalueEntry<T>>;
+  /** As above, projecting only the named JSON sub-trees of the value. */
+  async getKeyvaluePublic(database: string, key: string, paths: string | string[]): Promise<KeyvalueProjection>;
+  async getKeyvaluePublic<T = unknown>(
+    database: string,
+    key: string,
+    paths?: string | string[],
+  ): Promise<KeyvalueEntry<T> | KeyvalueProjection> {
+    const pathsParam = Array.isArray(paths) ? paths.join(',') : paths;
+    return this.client.request({
+      path: `api/v4/keyvalue/database/${encodeURIComponent(database)}/${encodeURIComponent(key)}`,
+      method: 'GET',
+      query: pathsParam ? { paths: pathsParam } : undefined,
+      contentType: null,
+      anonymous: true,
     });
   }
 
