@@ -935,7 +935,8 @@ export interface GetLayerOptions {
 // ===== Map types =====
 
 /**
- * Per-schema map view configuration (initial center, zoom and extent).
+ * Per-schema map view configuration: initial center, zoom and extent, and the
+ * restricted extent and zoom a client keeps the map within.
  * All coordinates are in EPSG:4326 (longitude/latitude). On PATCH, any subset
  * of the properties may be sent; `null` clears a value.
  */
@@ -946,6 +947,17 @@ export interface MapConfig {
   zoom?: number | null;
   /** Map extent as [minx, miny, maxx, maxy] in degrees. */
   extent?: [number, number, number, number] | null;
+  /**
+   * The area a client should keep the map within, as [minx, miny, maxx, maxy]
+   * in degrees, or null for no restriction. Typically used as the map's max bounds.
+   * A server without the field rejects it on PATCH (400): send it only when set.
+   */
+  extent_restrict?: [number, number, number, number] | null;
+  /**
+   * The lowest zoom a client should allow, going with `extent_restrict`, or
+   * null for no restriction. A server without the field rejects it on PATCH (400).
+   */
+  zoom_restrict?: number | null;
 }
 
 // ===== Git Commit types =====

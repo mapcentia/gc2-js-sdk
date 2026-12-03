@@ -469,11 +469,16 @@ const view = await maps.getMap('my_schema')
 await maps.patchMap('my_schema', { center: [1386651, 7503372], zoom: 12 })
 await maps.patchMap('my_schema', { extent: null })
 
+// Keep the map within an area ([minx, miny, maxx, maxy] in EPSG:4326) and above a zoom level
+await maps.patchMap('my_schema', { extent_restrict: [8, 54.5, 15.5, 57.5], zoom_restrict: 6 })
+
 // Without a token: the database is in the path. Never sends credentials.
 const publicView = await maps.getMapPublic('my_database', 'my_schema')
 ```
 
-`getMapPublic` returns the same shape as `getMap`. A schema without a stored view answers `{ center: null, zoom: null, extent: null }`.
+`getMapPublic` returns the same shape as `getMap`. A schema without a stored view answers `null` for every key.
+
+`extent_restrict` and `zoom_restrict` are the area and the lowest zoom a client should keep the map within; `null` means no restriction. A server without the two fields rejects them on `patchMap` with `400`, so send them only when they are set — `patchMap` sends exactly the keys you pass.
 
 ## Schema tile settings (admin client)
 

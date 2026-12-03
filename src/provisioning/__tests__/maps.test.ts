@@ -100,4 +100,18 @@ describe('Maps', () => {
     const [, init] = lastCall(fetchFn);
     expect(JSON.parse(init.body as string)).toEqual({ extent: null });
   });
+
+  it('patchMap sends extent_restrict and zoom_restrict only when passed', async () => {
+    const fetchFn = mockFetch(303, null, { location: '/api/v4/map/schema/my_schema' });
+    const client = createClient(fetchFn);
+
+    await client.provisioning.maps.patchMap('my_schema', { extent_restrict: [8, 54.5, 15.5, 57.5], zoom_restrict: 6 });
+    expect(JSON.parse(lastCall(fetchFn)[1].body as string)).toEqual({
+      extent_restrict: [8, 54.5, 15.5, 57.5],
+      zoom_restrict: 6,
+    });
+
+    await client.provisioning.maps.patchMap('my_schema', { zoom: 7 });
+    expect(JSON.parse(lastCall(fetchFn)[1].body as string)).toEqual({ zoom: 7 });
+  });
 });
