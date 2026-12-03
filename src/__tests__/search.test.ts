@@ -161,4 +161,93 @@ describe('Search', () => {
     const noIndex = new Search(createHttp(mockFetch(404, { message: 'No index', code: 'INDEX_NOT_FOUND' })));
     await expect(noIndex.search('my_schema', 'my_table')).rejects.toMatchObject({ status: 404, code: 'INDEX_NOT_FOUND' });
   });
+
+  it('searchPublic and searchPostPublic use the token-less route and send no credentials', async () => {
+    const result = { took: 1, timed_out: false, hits: { total: { value: 0, relation: 'eq' }, max_score: null, hits: [] } };
+    const fetchFn = mockFetch(200, result);
+    const search = new Search(createHttp(fetchFn));
+    const base = 'https://api.example.com/api/v4/search/database/my_db/schemas/my_schema/tables/my_table';
+
+    expect(await search.searchPublic('my_db', 'my_schema', 'my_table', { q: 'properties.name:a', size: 5 })).toEqual(result);
+    let [url, init] = lastCall(fetchFn);
+    expect(url).toBe(`${base}?q=properties.name%3Aa&size=5`);
+    expect(init.method).toBe('GET');
+    expect((init.headers as Record<string, string>)['Authorization']).toBeUndefined();
+
+    const body = { query: { match: { 'properties.name': 'a' } }, size: 5 };
+    expect(await search.searchPostPublic('my_db', 'my_schema', 'my_table', body)).toEqual(result);
+    [url, init] = lastCall(fetchFn);
+    expect(url).toBe(base);
+    expect(init.method).toBe('POST');
+    expect(JSON.parse(init.body as string)).toEqual(body);
+    expect((init.headers as Record<string, string>)['Authorization']).toBeUndefined();
+  });
+
+  it('the token-less search throws CentiaApiError with the API error code', async () => {
+    const refused = new Search(createHttp(mockFetch(403, { message: 'Credentials needed', errorCode: 'AUTHENTICATION_REQUIRED' })));
+    await expect(refused.searchPostPublic('my_db', 'my_schema', 'my_table', {}))
+      .rejects.toMatchObject({ status: 403, code: 'AUTHENTICATION_REQUIRED' });
+  });
+
+  describe('search index jobs', () => {
+    const jobs = 'https://api.example.com/api/v4/search/jobs';
+    const job = { uuid: 'a1', schema: 'my_schema', table: 'my_table', index: 'db_my_schema_my_table', status: 'pending', indexed: 0 };
+
+    it('postSearchJob queues one job (202), and an array always returns an array', async () => {
+      const fetchFn = mockFetch(202, job);
+      const search = new Search(createHttp(fetchFn));
+      expect(await search.postSearchJob({ schema: 'my_schema', table: 'my_table' })).toEqual(job);
+      const [url, init] = lastCall(fetchFn);
+      expect(url).toBe(jobs);
+      expect(init.method).toBe('POST');
+      expect(JSON.parse(init.body as string)).toEqual({ schema: 'my_schema', table: 'my_table' });
+
+      expect(await search.postSearchJob([{ schema: 'my_schema', table: 'my_table' }])).toEqual([job]);
+      expect(JSON.parse(lastCall(fetchFn)[1].body as string)).toEqual([{ schema: 'my_schema', table: 'my_table' }]);
+    });
+
+    it('getSearchJobs lists with and without filters', async () => {
+      const fetchFn = mockFetch(200, [job]);
+      const search = new Search(createHttp(fetchFn));
+      expect(await search.getSearchJobs({ status: 'running', schema: 'my_schema', table: 'my_table' })).toEqual([job]);
+      expect(lastCall(fetchFn)[0]).toBe(`${jobs}?status=running&schema=my_schema&table=my_table`);
+      await search.getSearchJobs();
+      expect(lastCall(fetchFn)[0]).toBe(jobs);
+    });
+
+    it('getSearchJob gets one, and a uuid list always returns an array', async () => {
+      const fetchFn = mockFetch(200, job);
+      const search = new Search(createHttp(fetchFn));
+      expect(await search.getSearchJob('a1')).toEqual(job);
+      expect(lastCall(fetchFn)[0]).toBe(`${jobs}/a1`);
+      expect(await search.getSearchJob(['a1'])).toEqual([job]);
+
+      const several = mockFetch(200, [job, job]);
+      expect(await new Search(createHttp(several)).getSearchJob(['a1', 'b2'])).toEqual([job, job]);
+      expect(lastCall(several)[0]).toBe(`${jobs}/a1,b2`);
+
+      const none = mockFetch(200, []);
+      expect(await new Search(createHttp(none)).getSearchJob([])).toEqual([]);
+      expect(none).not.toHaveBeenCalled();
+    });
+
+    it('deleteSearchJob resolves to null on 204 and to the stopping info on 202', async () => {
+      const cancelled = mockFetch(204, null);
+      expect(await new Search(createHttp(cancelled)).deleteSearchJob('a1')).toBeNull();
+      const [url, init] = lastCall(cancelled);
+      expect(url).toBe(`${jobs}/a1`);
+      expect(init.method).toBe('DELETE');
+
+      const stopping = { success: true, message: 'Stopping', uuid: ['a1', 'b2'], _links: { self: '/api/v4/search/jobs/a1,b2' } };
+      const running = mockFetch(202, stopping);
+      expect(await new Search(createHttp(running)).deleteSearchJob(['a1', 'b2'])).toEqual(stopping);
+      expect(lastCall(running)[0]).toBe(`${jobs}/a1,b2`);
+    });
+
+    it('a relation with an active job answers 409 JOB_ACTIVE', async () => {
+      const fetchFn = mockFetch(409, { message: 'Job active', errorCode: 'JOB_ACTIVE' });
+      await expect(new Search(createHttp(fetchFn)).postSearchJob({ schema: 'my_schema', table: 'my_table' }))
+        .rejects.toMatchObject({ status: 409, code: 'JOB_ACTIVE' });
+    });
+  });
 });

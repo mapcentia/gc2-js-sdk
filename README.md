@@ -1140,6 +1140,18 @@ for (const hit of byDsl.hits.hits) {
   console.log(hit._id, hit._score, hit._source.properties.name)
 }
 
+// Without a token: the database is in the path. Never sends credentials.
+const anonymous = await search.searchPostPublic('my_database', 'my_schema', 'my_table', {
+  query: { match: { 'properties.name': 'Findme' } },
+})
+const byUriAnonymous = await search.searchPublic('my_database', 'my_schema', 'my_table', { q: 'properties.name:Findme' })
+
+// A large relation: queue the build as a job and poll it. The existing index answers searches meanwhile.
+const job = await search.postSearchJob({ schema: 'my_schema', table: 'my_table' }) // 202
+const current = await search.getSearchJob(job.uuid)   // status: pending | running | succeeded | failed | cancelled
+const running = await search.getSearchJobs({ status: 'running' })
+await search.deleteSearchJob(job.uuid)                // null when cancelled outright, stopping info when it was running
+
 // Per-column mapping overrides live in the relation's metadata and take effect on the next build.
 // PATCH replaces the relation's whole elasticsearch block: send every column that has overrides.
 // (client is the createCentiaAdminClient() instance)
@@ -1164,7 +1176,7 @@ await search.putSearchSettings({
 await search.dropSearchIndex('my_schema', 'my_table')
 ```
 
-Errors throw `CentiaApiError` with status/code: 400 `SEARCH_ERROR` (invalid query), `INDEX_BUILD_ERROR` (no primary key, or OpenSearch rejected the index) or `INVALID_DATA` (settings without an `analysis` object), 403 `NOT_OWNER`, and when a sub-user searches 403 `INSUFFICIENT_PRIVILEGES` (no read access) or `GEOFENCE_RULES_APPLY` (a deny/limit rule applies), 404 `INDEX_NOT_FOUND` (unknown relation, or no index built yet) or `INDEX_DROP_ERROR`.
+Errors throw `CentiaApiError` with status/code: 400 `SEARCH_ERROR` (invalid query), `INDEX_BUILD_ERROR` (no primary key, or OpenSearch rejected the index) or `INVALID_DATA` (settings without an `analysis` object), 403 `NOT_OWNER`, and when a sub-user searches 403 `INSUFFICIENT_PRIVILEGES` (no read access) or `GEOFENCE_RULES_APPLY` (a deny/limit rule applies), 404 `INDEX_NOT_FOUND` (unknown relation, or no index built yet) or `INDEX_DROP_ERROR`. The token-less `searchPublic` and `searchPostPublic` answer 403 `AUTHENTICATION_REQUIRED` (reading the relation needs credentials) or `GEOFENCE_RULES_APPLY` (a deny/limit rule for everyone applies), and 404 `DATABASE_NOT_FOUND`, `TABLE_NOT_FOUND` or `INDEX_NOT_FOUND`. Search index jobs are for the database owner (403 `SUPER_USER_ONLY`) and answer 400 `INVALID_REQUEST` or `INDEX_BUILD_ERROR`, 404 `TABLE_NOT_FOUND` or `JOB_NOT_FOUND`, and 409 `JOB_ACTIVE` when the relation already has a pending or running job; `buildSearchIndex` answers 409 `JOB_ACTIVE` in that case too.
 
 ## Error handling
 

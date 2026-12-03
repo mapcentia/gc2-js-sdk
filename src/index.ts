@@ -209,7 +209,7 @@ export type { GeoJsonGeometry, GeoJsonFeature, GeoJsonFeatureCollection, Feature
 export type { SnapshotStatus, SnapshotFormat, SnapshotDate, SnapshotFormatResult, SnapshotRequest, SnapshotAccepted, SnapshotColumn, SnapshotJob, RelationSnapshotFile, RelationSnapshot, RelationSnapshotDetails, GetSnapshotsOptions, WaitForSnapshotOptions, SnapshotDataOptions, SnapshotCatalogRebuildStatus, SnapshotCatalogRebuildAccepted, SnapshotCatalogRebuild } from "./snapshots/Snapshots";
 export type { SchedulerRunStatus, SchedulerJobInput, PatchSchedulerJobRequest, SchedulerJob, SchedulerJobsCreated, SchedulerRun, PostSchedulerRunRequest, SchedulerRunAccepted, SchedulerRunStopped, GetSchedulerRunsOptions } from "./scheduler/Scheduler";
 export type { SeedJobStatus, SeedJobInput, SeedJob, GetSeedJobsOptions, SeedJobStopping } from "./tileseeder/Tileseeder";
-export type { SearchParams, SearchQuery, SearchSource, SearchHit, SearchResult, SearchIndexBuildResult, SearchIndexDropResult, SearchSettings } from "./search/Search";
+export type { SearchParams, SearchQuery, SearchSource, SearchHit, SearchResult, SearchIndexBuildResult, SearchIndexDropResult, SearchSettings, SearchJobStatus, SearchJobRequest, SearchJob, GetSearchJobsOptions, SearchJobStopping } from "./search/Search";
 export type { SqlNoTokenRequest } from "./SqlNoToken";
 export type { DBSchema, TableDef, ColumnDef, RowForTable, PickRow, RowOfSelect, RowsOfSelect, RowOfRequest, RowsOfRequest } from "./SqlBuilder";
 export type { RowOfApiCall, RowsOfApiCall, RowOfApiMethod, RowsOfApiMethod, ParamsOfApiMethod } from "./Api";

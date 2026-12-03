@@ -99,6 +99,60 @@ export interface SearchIndexBuildResult {
   errors_in?: Record<string, unknown>[];
 }
 
+export type SearchJobStatus = 'pending' | 'running' | 'succeeded' | 'failed' | 'cancelled';
+
+/** The relation to build the search index of. It must have a primary key (a view: a `gid` column). */
+export interface SearchJobRequest {
+  schema: string;
+  table: string;
+}
+
+/** A queued build of a relation's search index. */
+export interface SearchJob {
+  /** Server-generated. */
+  uuid: string;
+  schema: string;
+  table: string;
+  /** The index name clients search: `<database>_<schema>_<table>`. */
+  index: string;
+  status: SearchJobStatus;
+  /** Computed: running, but no heartbeat for 10 minutes, so the worker is gone. */
+  stale: boolean;
+  /** Rows sent to the index so far; the total once the job has succeeded. */
+  indexed: number;
+  /** True if OpenSearch rejected some documents. */
+  errors: boolean;
+  /** The rejected documents, at most 100. */
+  errors_in: Record<string, unknown>[];
+  /** Why the job failed. */
+  error: string | null;
+  username: string | null;
+  /** The node that claimed the job. */
+  host: string | null;
+  created: string;
+  started: string | null;
+  finished: string | null;
+  heartbeat: string | null;
+  cancel_requested: string | null;
+  _links: { self: string };
+}
+
+/** Filters for getSearchJobs. */
+export interface GetSearchJobsOptions {
+  status?: SearchJobStatus;
+  schema?: string;
+  table?: string;
+}
+
+/** 202 from deleteSearchJob: at least one job was running and its worker will finish the cancel. */
+export interface SearchJobStopping {
+  success: boolean;
+  message: string;
+  uuid: string[];
+  /** The stopping job(s), for polling until the worker has acted. */
+  _links: { self: string };
+}
+
 /** Result of dropping a search index. */
 export interface SearchIndexDropResult {
   /** OpenSearch index name. */
@@ -117,6 +171,25 @@ export interface SearchSettings {
 
 function searchPath(schema: string, table: string): string {
   return `api/v4/schemas/${encodeURIComponent(schema)}/tables/${encodeURIComponent(table)}/search`;
+}
+
+const JOBS = 'api/v4/search/jobs';
+
+function uuidsPath(uuid: string | string[]): string {
+  return (Array.isArray(uuid) ? uuid : [uuid]).map(encodeURIComponent).join(',');
+}
+
+function publicSearchPath(database: string, schema: string, table: string): string {
+  return `api/v4/search/database/${encodeURIComponent(database)}/schemas/${encodeURIComponent(schema)}/tables/${encodeURIComponent(table)}`;
+}
+
+function toQuery(params?: SearchParams): Record<string, string> | undefined {
+  const query: Record<string, string> = {};
+  for (const key of Object.keys(params ?? {})) {
+    const value = params![key];
+    if (value !== undefined) query[key] = String(value);
+  }
+  return Object.keys(query).length > 0 ? query : undefined;
 }
 
 /**
@@ -145,15 +218,10 @@ export class Search {
    * (unknown relation, or no index built).
    */
   async search<S = SearchSource>(schema: string, table: string, params?: SearchParams): Promise<SearchResult<S>> {
-    const query: Record<string, string> = {};
-    for (const key of Object.keys(params ?? {})) {
-      const value = params![key];
-      if (value !== undefined) query[key] = String(value);
-    }
     return this.client.request({
       path: searchPath(schema, table),
       method: 'GET',
-      query: Object.keys(query).length > 0 ? query : undefined,
+      query: toQuery(params),
     });
   }
 
@@ -172,13 +240,57 @@ export class Search {
   }
 
   /**
+   * As `search`, without a token: the database is in the path and no
+   * credentials are sent. The documented parameters are `q`, `size`, `from`,
+   * `sort` and `_source`.
+   * Throws `CentiaApiError`: 400 `SEARCH_ERROR`, 403 `AUTHENTICATION_REQUIRED` (reading the relation
+   * needs credentials) or `GEOFENCE_RULES_APPLY` (a deny/limit rule for everyone applies), 404
+   * `DATABASE_NOT_FOUND`, `TABLE_NOT_FOUND` or `INDEX_NOT_FOUND`.
+   */
+  async searchPublic<S = SearchSource>(
+    database: string,
+    schema: string,
+    table: string,
+    params?: SearchParams,
+  ): Promise<SearchResult<S>> {
+    return this.client.request({
+      path: publicSearchPath(database, schema, table),
+      method: 'GET',
+      query: toQuery(params),
+      contentType: null,
+      anonymous: true,
+    });
+  }
+
+  /**
+   * As `searchPost`, without a token: the database is in the path and no
+   * credentials are sent. Errors as for `searchPublic`.
+   */
+  async searchPostPublic<S = SearchSource>(
+    database: string,
+    schema: string,
+    table: string,
+    body: SearchQuery,
+  ): Promise<SearchResult<S>> {
+    return this.client.request({
+      path: publicSearchPath(database, schema, table),
+      method: 'POST',
+      body,
+      anonymous: true,
+    });
+  }
+
+  /**
    * (Re)build the index from the table/view: drops any existing index,
    * creates it with the database's analysis settings and a mapping derived
    * from the columns, bulk indexes all rows and refreshes the index, so it is
    * searchable immediately. The relation must have a primary key. Check
    * `errors` on the result — some documents can fail while the build succeeds.
+   * The call is synchronous: for a large relation queue a job with
+   * `postSearchJob` instead.
    * Throws `CentiaApiError`: 400 `INDEX_BUILD_ERROR` (no primary key, or
-   * OpenSearch rejected the index), 403 `NOT_OWNER`, 404 (unknown relation).
+   * OpenSearch rejected the index), 403 `NOT_OWNER`, 404 (unknown relation),
+   * 409 `JOB_ACTIVE` (a job for the relation is queued or running).
    */
   async buildSearchIndex(schema: string, table: string): Promise<SearchIndexBuildResult> {
     return this.client.request({
@@ -222,6 +334,72 @@ export class Search {
       path: 'api/v4/search/settings',
       method: 'PUT',
       body: settings,
+    });
+  }
+
+  // ----- Search index jobs: queued builds, for the database owner only
+  // (403 SUPER_USER_ONLY). The existing index answers searches while a job runs.
+
+  /**
+   * Queue a build of one relation's search index, or of several (an array
+   * returns an array). Poll `getSearchJob` until `status` is succeeded or failed.
+   * Throws `CentiaApiError`: 400 `INVALID_REQUEST` or `INDEX_BUILD_ERROR` (no
+   * primary key), 404 `TABLE_NOT_FOUND`, 409 `JOB_ACTIVE` (the relation
+   * already has a pending or running job).
+   */
+  async postSearchJob(body: SearchJobRequest): Promise<SearchJob>;
+  async postSearchJob(body: SearchJobRequest[]): Promise<SearchJob[]>;
+  async postSearchJob(body: SearchJobRequest | SearchJobRequest[]): Promise<SearchJob | SearchJob[]> {
+    const result = await this.client.request<SearchJob | SearchJob[]>({
+      path: JOBS,
+      method: 'POST',
+      body,
+      expectedStatus: 202,
+    });
+    return Array.isArray(body) && !Array.isArray(result) ? [result] : result;
+  }
+
+  /** The search index jobs of the database, newest first. */
+  async getSearchJobs(options?: GetSearchJobsOptions): Promise<SearchJob[]> {
+    const query: Record<string, string> = {};
+    if (options?.status !== undefined) query.status = options.status;
+    if (options?.schema !== undefined) query.schema = options.schema;
+    if (options?.table !== undefined) query.table = options.table;
+    return this.client.request({
+      path: JOBS,
+      method: 'GET',
+      query: Object.keys(query).length > 0 ? query : undefined,
+    });
+  }
+
+  /**
+   * One search index job, or several (an array returns an array).
+   * Throws `CentiaApiError`: 400 `INVALID_REQUEST` (malformed uuid), 404 `JOB_NOT_FOUND`.
+   */
+  async getSearchJob(uuid: string): Promise<SearchJob>;
+  async getSearchJob(uuids: string[]): Promise<SearchJob[]>;
+  async getSearchJob(uuid: string | string[]): Promise<SearchJob | SearchJob[]> {
+    if (Array.isArray(uuid) && uuid.length === 0) return [];
+    const result = await this.client.request<SearchJob | SearchJob[]>({
+      path: `${JOBS}/${uuidsPath(uuid)}`,
+      method: 'GET',
+    });
+    return Array.isArray(uuid) && !Array.isArray(result) ? [result] : result;
+  }
+
+  /**
+   * Ask one or more search index jobs to stop. Resolves to `null` when every
+   * job was still pending (cancelled outright) or already finished (204), or
+   * to the stopping info when at least one was running and its worker has to
+   * act (202). After a 202 the job is not stopped yet — poll `getSearchJob`
+   * until its status is cancelled.
+   * Throws `CentiaApiError`: 400 `INVALID_REQUEST` (malformed uuid), 404 `JOB_NOT_FOUND`.
+   */
+  async deleteSearchJob(uuid: string | string[]): Promise<SearchJobStopping | null> {
+    return this.client.request({
+      path: `${JOBS}/${uuidsPath(uuid)}`,
+      method: 'DELETE',
+      expectedStatus: [202, 204],
     });
   }
 }
