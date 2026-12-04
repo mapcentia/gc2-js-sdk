@@ -1178,6 +1178,48 @@ await search.dropSearchIndex('my_schema', 'my_table')
 
 Errors throw `CentiaApiError` with status/code: 400 `SEARCH_ERROR` (invalid query), `INDEX_BUILD_ERROR` (no primary key, or OpenSearch rejected the index) or `INVALID_DATA` (settings without an `analysis` object), 403 `NOT_OWNER`, and when a sub-user searches 403 `INSUFFICIENT_PRIVILEGES` (no read access) or `GEOFENCE_RULES_APPLY` (a deny/limit rule applies), 404 `INDEX_NOT_FOUND` (unknown relation, or no index built yet) or `INDEX_DROP_ERROR`. The token-less `searchPublic` and `searchPostPublic` answer 403 `AUTHENTICATION_REQUIRED` (reading the relation needs credentials) or `GEOFENCE_RULES_APPLY` (a deny/limit rule for everyone applies), and 404 `DATABASE_NOT_FOUND`, `TABLE_NOT_FOUND` or `INDEX_NOT_FOUND`. Search index jobs are for the database owner (403 `SUPER_USER_ONLY`) and answer 400 `INVALID_REQUEST` or `INDEX_BUILD_ERROR`, 404 `TABLE_NOT_FOUND` or `JOB_NOT_FOUND`, and 409 `JOB_ACTIVE` when the relation already has a pending or running job; `buildSearchIndex` answers 409 `JOB_ACTIVE` in that case too.
 
+## Views and materialized-view refreshes
+
+`Views` wraps the views of a schema (`/api/v4/schemas/{schema}/views`) and refresh jobs for materialized views (`/api/v4/views/refreshes`). It takes a `CentiaHttpClient` and is for the database owner only (`403 SUPER_USER_ONLY`):
+
+```ts
+import { createCentiaClient, Views } from '@mapcentia/gc2-sdk'
+
+const views = new Views(http)
+
+const all = await views.getView('my_schema')              // array
+const one = await views.getView('my_schema', 'big_roads') // one object
+// { name: 'big_roads', definition: ' SELECT ...', materialized: false, populated: null, _links: { self, table } }
+
+// Create one view, or several in one transaction (created in order)
+await views.postView('my_schema', { name: 'big_roads', definition: 'select * from my_schema.roads where lanes > 2' })
+
+// Replace the definition of a plain view; existing columns must be kept, new ones go at the end
+await views.patchView('my_schema', 'big_roads', { definition: 'select *, 1 as extra from my_schema.roads where lanes > 2' })
+```
+
+A materialized view (`materialized: true`) is created without data and cannot be read until it has been refreshed. A refresh can take long, so it runs as a job:
+
+```ts
+await views.postView('my_schema', { name: 'road_stats', definition: 'select ...', materialized: true })
+
+const job = await views.postViewRefresh({ schema: 'my_schema', view: 'road_stats' }) // 202
+const current = await views.getViewRefresh(job.uuid)  // status: pending | running | succeeded | failed | cancelled
+const running = await views.getViewRefreshes({ status: 'running' })
+await views.deleteViewRefresh(job.uuid)               // null when cancelled outright, stopping info when it was running
+```
+
+Things to know:
+
+- `populated` is `null` for a plain view and `false` for a materialized view until its first refresh has succeeded.
+- `concurrently: true` refreshes without blocking readers. PostgreSQL requires a unique index on the view and that it already holds data, so the first refresh cannot be concurrent.
+- A materialized view's definition cannot be replaced (`409 MATERIALIZED_VIEW_NOT_REPLACEABLE`): drop it with the Table API and create it again.
+- Dropping and renaming a view, its columns and its privileges stay with the Table API (`_links.table`).
+- A list argument always returns an array.
+- A server without these routes answers `404`.
+
+Errors are thrown as `CentiaApiError`: `404 VIEW_NOT_FOUND`, `400 INVALID_NAME`, `400 INVALID_DEFINITION` (with PostgreSQL's message), `400 INPUT_VALIDATION_ERROR`, `409 RELATION_EXISTS`; for refreshes `400 NOT_MATERIALIZED`, `400 INVALID_REQUEST`, `404 JOB_NOT_FOUND` and `409 JOB_ACTIVE` (the view already has a pending or running refresh).
+
 ## Error handling
 
 - Network/HTTP errors: thrown as `Error` with the status/body text when available.
