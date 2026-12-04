@@ -268,7 +268,7 @@ const file = await (await sql.execRaw({ q: "select * from my_schema.roads", outp
 
 With `execRaw` the `signal` also cancels the reading of the body, while `timeoutMs` only covers the time until the response starts. A status other than 200 throws `CentiaApiError`. A server rejects body fields it does not know with `400`, and `srs` must be a number.
 
-`SqlNoToken` has the same pair for the token-less route, `postSqlNoToken(database, body, options?)` and `postSqlNoTokenRaw(database, body, options?)`. Neither sends credentials, even when the client has a token. The call is anonymous: relations whose `authentication` is `Write` can be read, everything else and all writing is refused with `403`. An unknown database answers `404 DATABASE_NOT_FOUND`.
+`SqlNoToken` has the same pair for the token-less route, `postSqlNoToken(database, body, options?)` and `postSqlNoTokenRaw(database, body, options?)`. Neither sends credentials, even when the client has a token. The call is anonymous and follows the relation's `authentication` level: `None` can be read and written, `Write` can be read only, and `Read/write` needs credentials. A refusal is `403`. An unknown database answers `404 DATABASE_NOT_FOUND`.
 
 `signal` and `timeoutMs` are also options of `CentiaHttpClient.request`, `requestFull` and `requestRaw`, and `requestRaw` accepts `POST` with a JSON `body`.
 

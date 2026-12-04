@@ -33,7 +33,11 @@ export interface SqlNoTokenRequest {
 export default class SqlNoToken {
   constructor(private readonly client: CentiaHttpClient) {}
 
-  /** Run a statement on the token-less route. Never sends credentials, even when the client has a token. */
+  /**
+   * Run a statement on the token-less route. Never sends credentials, even when the client has a token.
+   * The statement runs anonymously and follows the relation's `authentication` level: `None` can be
+   * read and written, `Write` can be read only, and `Read/write` answers `403`.
+   */
   async postSqlNoToken(database: string, body: SqlNoTokenRequest, options?: RequestAbortOptions): Promise<unknown> {
     return this.client.request({
       path: `api/v4/sql/database/${encodeURIComponent(database)}`,
