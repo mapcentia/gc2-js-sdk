@@ -42,6 +42,22 @@ export class CentiaApiError extends Error {
   }
 }
 
+/**
+ * Thrown when a client that looks its host up per request finds none: a
+ * client created without arguments (`new Sql()`, `new Rpc()`, ...) is used
+ * before a sign-in has stored the host. No request is sent.
+ */
+export class HostNotSetError extends Error {
+  override readonly name = 'HostNotSetError';
+
+  constructor() {
+    super(
+      'GC2 host is not set. Sign in first (CodeFlow, PasswordFlow or GuestFlow), '
+      + 'or pass a client created with createCentiaClient().',
+    );
+  }
+}
+
 /** Type guard for CentiaApiError. */
 export function isCentiaApiError(e: unknown): e is CentiaApiError {
   return e instanceof CentiaApiError;

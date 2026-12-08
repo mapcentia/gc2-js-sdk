@@ -182,6 +182,8 @@ Execute parameterized SQL against GC2.
 - Methods: `exec(request: SqlRequest, options?): Promise<SqlResponse>` and `execRaw(request: SqlRequest, options?): Promise<Response>`
 - Endpoint: `POST https://api.gc2.io/api/v4/sql`
 
+> From 0.3.18 a client created without arguments (`new Sql()`, `new Rpc()`, `new Gql()`, ...) looks the host up on every call, so it can be created at module level before the user has signed in. A call made while no host is stored throws `HostNotSetError` instead of sending the request to the app's own origin. In 0.3.17 and earlier, create the client after sign-in or pass one from `createCentiaClient({ baseUrl, auth })`.
+
 Types (simplified):
 - `SqlRequest` has:
     - `q`: SQL string, you can use named placeholders like `:a` (server-side feature)
@@ -1223,6 +1225,7 @@ Errors are thrown as `CentiaApiError`: `404 VIEW_NOT_FOUND`, `400 INVALID_NAME`,
 ## Error handling
 
 - Network/HTTP errors: thrown as `Error` with the status/body text when available.
+- `HostNotSetError`: a client created without arguments was used before a sign-in stored the host. No request is sent; sign in first or pass a client from `createCentiaClient()`.
 - Auth errors: the SDK auto‑refreshes access tokens when possible. If the refresh token is expired or missing, you’ll get an error and should re‑authenticate.
 
 

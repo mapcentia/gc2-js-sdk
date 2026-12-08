@@ -17,8 +17,13 @@ export interface CentiaAuth {
 
 /** Configuration for createCentiaClient(). */
 export interface CentiaClientConfig {
-  /** Base URL of the GC2 API (e.g. "https://example.gc2.io"). */
-  baseUrl: string;
+  /**
+   * Base URL of the GC2 API (e.g. "https://example.gc2.io"). A function is
+   * called for every request, so the host can be set after the client is
+   * created; when it returns an empty string the request throws
+   * `HostNotSetError` instead of being sent.
+   */
+  baseUrl: string | (() => string);
   /** Auth injection. If omitted, requests are unauthenticated. */
   auth?: CentiaAuth;
   /** Custom fetch implementation. Defaults to globalThis.fetch. */

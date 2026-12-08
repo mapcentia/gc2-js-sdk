@@ -23,7 +23,7 @@ import createApi from "./Api"
 import SignUp from "./SignUp"
 import { createSqlBuilder } from "./SqlBuilder"
 import { createCentiaClient } from "./http/client"
-import { CentiaApiError, isCentiaApiError } from "./http/errors"
+import { CentiaApiError, HostNotSetError, isCentiaApiError } from "./http/errors"
 import { createCentiaAdminClient } from "./admin"
 import { Ows } from "./ogc/Ows"
 import { Wfs } from "./ogc/Wfs"
@@ -85,6 +85,7 @@ export {
     Views,
     CentiaApiError,
     isCentiaApiError,
+    HostNotSetError,
 }
 
 export type {

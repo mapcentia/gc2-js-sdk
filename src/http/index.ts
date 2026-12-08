@@ -5,6 +5,6 @@
  */
 
 export { CentiaHttpClient, createCentiaClient } from './client';
-export { CentiaApiError, isCentiaApiError } from './errors';
+export { CentiaApiError, HostNotSetError, isCentiaApiError } from './errors';
 export type { CentiaApiErrorOptions } from './errors';
 export type { CentiaClientConfig, CentiaAuth, RequestOptions, FullResponse } from './types';

@@ -5,7 +5,7 @@
  */
 
 import type { CentiaClientConfig, CentiaAuth, RequestOptions, RawRequestOptions, RequestAbortOptions, FullResponse } from './types';
-import { CentiaApiError } from './errors';
+import { CentiaApiError, HostNotSetError } from './errors';
 
 function expectedStatuses(expected: number | number[] | undefined): number[] {
   if (expected === undefined) return [200];
@@ -56,17 +56,29 @@ function abortScope(opts: RequestAbortOptions): { signal?: AbortSignal; clearTim
  * Works in both Node.js and browser environments.
  */
 export class CentiaHttpClient {
-  /** Base URL of the API, without trailing slash. */
-  readonly baseUrl: string;
+  private readonly baseUrlSource: string | (() => string);
   private readonly auth: CentiaAuth;
   private readonly fetchFn: typeof globalThis.fetch;
   private readonly userAgent: string | undefined;
 
   constructor(config: CentiaClientConfig) {
-    this.baseUrl = config.baseUrl.replace(/\/+$/, '');
+    this.baseUrlSource = config.baseUrl;
     this.auth = config.auth ?? {};
     this.fetchFn = config.fetch ?? globalThis.fetch.bind(globalThis);
     this.userAgent = config.userAgent;
+  }
+
+  /**
+   * Base URL of the API, without trailing slash. Read anew on each access
+   * when the client was configured with a function; throws `HostNotSetError`
+   * when that function returns an empty string.
+   */
+  get baseUrl(): string {
+    const source = this.baseUrlSource;
+    if (typeof source === 'string') return source.replace(/\/+$/, '');
+    const host = source();
+    if (!host) throw new HostNotSetError();
+    return host.replace(/\/+$/, '');
   }
 
   /**

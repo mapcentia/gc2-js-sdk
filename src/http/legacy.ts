@@ -13,13 +13,13 @@ import { Gc2Service } from '../services/gc2.services';
 
 /**
  * Create a CentiaHttpClient backed by the legacy storage-based auth.
- * The auth callback reads fresh tokens from storage on each request
- * and auto-refreshes expired access tokens via the refresh token.
+ * Host and tokens are both read from storage on each request, so the client
+ * can be created before the first sign-in; expired access tokens are
+ * auto-refreshed via the refresh token.
  */
 export function getLegacyClient(): CentiaHttpClient {
-  const options = getOptions();
   return new CentiaHttpClient({
-    baseUrl: options.host,
+    baseUrl: () => getOptions().host,
     auth: {
       getAccessToken: async () => {
         const currentOptions = getOptions();

@@ -1,6 +1,6 @@
 import { describe, it, expect, vi } from 'vitest';
 import { CentiaHttpClient, createCentiaClient } from '../client';
-import { CentiaApiError, isCentiaApiError } from '../errors';
+import { CentiaApiError, HostNotSetError, isCentiaApiError } from '../errors';
 
 // Helper: create a mock fetch that returns a given Response
 function mockFetch(status: number, body: unknown, headers?: Record<string, string>): typeof globalThis.fetch {
@@ -255,6 +255,43 @@ describe('CentiaHttpClient', () => {
 
     it('isCentiaApiError returns false for plain Error', () => {
       expect(isCentiaApiError(new Error('nope'))).toBe(false);
+    });
+  });
+  describe('baseUrl as a function', () => {
+    it('is read on every request, with trailing slashes stripped', async () => {
+      const fetchFn = mockFetch(200, {});
+      let host = 'https://one.example/';
+      const client = createCentiaClient({ baseUrl: () => host, fetch: fetchFn });
+
+      await client.request({ path: 'api/v4/stats', method: 'GET' });
+      host = 'https://two.example';
+      await client.request({ path: 'api/v4/stats', method: 'GET' });
+
+      const calls = (fetchFn as ReturnType<typeof vi.fn>).mock.calls;
+      expect(calls[0][0]).toBe('https://one.example/api/v4/stats');
+      expect(calls[1][0]).toBe('https://two.example/api/v4/stats');
+      expect(client.baseUrl).toBe('https://two.example');
+    });
+
+    it('throws HostNotSetError before auth and fetch when it returns an empty string', async () => {
+      const fetchFn = mockFetch(200, {});
+      const getAccessToken = vi.fn(async () => 'token');
+      const client = createCentiaClient({ baseUrl: () => '', fetch: fetchFn, auth: { getAccessToken } });
+
+      await expect(client.request({ path: 'api/v4/stats', method: 'GET' })).rejects.toBeInstanceOf(HostNotSetError);
+      await expect(client.requestRaw({ path: 'api/v4/stats', method: 'GET' })).rejects.toBeInstanceOf(HostNotSetError);
+      expect(() => client.baseUrl).toThrow(HostNotSetError);
+      expect(getAccessToken).not.toHaveBeenCalled();
+      expect(fetchFn).not.toHaveBeenCalled();
+    });
+
+    it('a fixed empty string still sends a relative request', async () => {
+      const fetchFn = mockFetch(200, {});
+      const client = createCentiaClient({ baseUrl: '', fetch: fetchFn });
+
+      await client.request({ path: 'api/v4/stats', method: 'GET' });
+
+      expect((fetchFn as ReturnType<typeof vi.fn>).mock.calls[0][0]).toBe('/api/v4/stats');
     });
   });
 });
