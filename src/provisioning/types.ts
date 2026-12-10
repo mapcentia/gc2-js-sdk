@@ -491,6 +491,15 @@ export interface FunctionInvocationRecord {
 export type MetadataAuthentication = 'Write' | 'Read/write' | 'None';
 
 /**
+ * The values a client offers when a column is edited or filtered:
+ * `'*'` for all distinct values of the column, an array of values, an object
+ * of label => value, or a lookup in another relation
+ * (`{ _rel: 'schema.table', _value: 'column', _text: 'column' }`).
+ * `null` when not set.
+ */
+export type MetadataFieldProperties = Record<string, unknown> | unknown[] | '*' | null;
+
+/**
  * Column metadata for patchMetaData. The patch merges per column: sending one
  * setting keeps the others.
  */
@@ -499,7 +508,8 @@ export interface MetadataFieldInfo {
   alias?: string | null;
   queryable?: boolean;
   sort_id?: number | null;
-  properties?: Record<string, unknown> | unknown[] | null;
+  /** The values a client offers when the column is edited or filtered. `null` clears it. Send it only when it changes. */
+  properties?: MetadataFieldProperties;
   /** Description of the column. */
   desc?: string | null;
   /** Show the column in mouse-over (hover) info. */
@@ -610,7 +620,8 @@ export interface MetadataField {
   alias?: string | null;
   queryable?: boolean;
   sort_id?: number | null;
-  properties?: Record<string, unknown> | unknown[] | null;
+  /** The values a client offers when the column is edited or filtered. `null` clears it. Send it only when it changes. */
+  properties?: MetadataFieldProperties;
   /** Description of the column. */
   desc?: string | null;
   /** Show the column in mouse-over (hover) info. */

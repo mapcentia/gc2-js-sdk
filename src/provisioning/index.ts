@@ -109,6 +109,7 @@ export type {
   // Metadata
   MetadataAuthentication,
   MetadataFieldInfo,
+  MetadataFieldProperties,
   MetadataRelationInfo,
   PatchMetadataRequest,
   GetMetaDataOptions,

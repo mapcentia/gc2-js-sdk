@@ -718,6 +718,7 @@ Things to know:
 - `filter` on a column means "disable filtering": `true` = not filterable.
 - A column with `ignore: true` stays listed by `getMetaData`, so it can be switched back, and is left out of `getMetaDataPublic`.
 - A patch merges per column: sending one setting keeps the others, and a column patched without `properties` keeps its stored properties.
+- A column's `properties` (type `MetadataFieldProperties`) is the values a client offers when the column is edited or filtered: `'*'` for all distinct values of the column, an array of values, an object of label => value, or a lookup `{ _rel: 'schema.table', _value: 'column', _text: 'column' }`. `null` means not set, and sending `null` clears it. Older servers accept only an object and answer `400` on the other forms, so send `properties` only when it changes.
 - A server without these settings rejects them with `400`, since v4 rejects unknown body fields. Send them only when `getMetaData` returned them, e.g. when the relation has the key `authentication`.
 
 ## Key/value store

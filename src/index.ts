@@ -181,6 +181,7 @@ export type {
     FunctionInvocationRecord,
     MetadataAuthentication,
     MetadataFieldInfo,
+    MetadataFieldProperties,
     MetadataRelationInfo,
     PatchMetadataRequest,
     GetMetaDataOptions,
