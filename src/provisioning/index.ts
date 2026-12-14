@@ -120,6 +120,7 @@ export type {
   MetaConfigFieldValue,
   MetaConfigField,
   MetaConfigFieldset,
+  MetaValues,
   // File Import
   FileUploadOptions,
   FileProcessRequest,

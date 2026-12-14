@@ -9,6 +9,7 @@ import type {
   GetMetaDataOptions,
   LocationResponse,
   MetaConfigFieldset,
+  MetaValues,
   MetadataResponse,
   PatchMetadataRequest,
 } from './types';
@@ -86,6 +87,18 @@ export default class MetadataWrite {
   async getMetaConfig(): Promise<MetaConfigFieldset[]> {
     return this.client.request<MetaConfigFieldset[]>({
       path: 'api/v4/meta-config',
+      method: 'GET',
+    });
+  }
+
+  /**
+   * Get the groups and tags in use on the relations of the database, across every schema:
+   * the values to suggest when setting `group` or `tags` with patchMetaData. Names from
+   * schemas the caller has no privileges in are included.
+   */
+  async getMetaValues(): Promise<MetaValues> {
+    return this.client.request<MetaValues>({
+      path: 'api/v4/meta-values',
       method: 'GET',
     });
   }

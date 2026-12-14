@@ -192,6 +192,7 @@ export type {
     MetaConfigFieldValue,
     MetaConfigField,
     MetaConfigFieldset,
+    MetaValues,
     FileUploadOptions,
     FileProcessRequest,
     FileProcessResponse,

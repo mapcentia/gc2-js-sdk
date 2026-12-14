@@ -779,6 +779,15 @@ export interface MetaConfigFieldset {
   fields: MetaConfigField[];
 }
 
+/**
+ * The groups and tags in use on the relations of the database, across every schema.
+ * Each list holds a value once, is sorted and has no empty values.
+ */
+export interface MetaValues {
+  groups: string[];
+  tags: string[];
+}
+
 // ===== File Import types =====
 
 export interface FileUploadOptions {

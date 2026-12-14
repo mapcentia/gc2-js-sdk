@@ -226,6 +226,19 @@ describe('MetadataWrite', () => {
     expect(init.method).toBe('GET');
     expect(res).toEqual(config);
   });
+
+  it('getMetaValues sends GET to /meta-values and returns groups and tags', async () => {
+    const values = { groups: ['Veje'], tags: ['plan', 'vand, spildevand'] };
+    const fetchFn = mockFetch(200, values);
+    const client = createClient(fetchFn);
+
+    const res = await client.provisioning.metadata.getMetaValues();
+
+    const [url, init] = lastCall(fetchFn);
+    expect(url).toBe('https://api.example.com/api/v4/meta-values');
+    expect(init.method).toBe('GET');
+    expect(res).toEqual(values);
+  });
 });
 
 describe('TypeScriptInterfaces', () => {
