@@ -16,6 +16,7 @@ const options = {
   sub_domains_for_tiles: null,
   open_id: null,
   client_keys: { bing: null, google: 'key', digital_globe: null, here: { app_id: 'id', app_code: 'code' } },
+  host: 'https://gc2.example.com',
 };
 
 describe('ServerOptions', () => {
@@ -33,6 +34,7 @@ describe('ServerOptions', () => {
     expect(getAccessToken).not.toHaveBeenCalled();
     expect(result).toEqual(options);
     expect(result.base_layers[1].db).toBe('mydb');
+    expect(result.host).toBe('https://gc2.example.com');
   });
 
   it('getOptions throws CentiaApiError on an error answer', async () => {

@@ -670,6 +670,15 @@ await metadata.getMetaDataPublic('my_database', 'my_schema.roads', { noRestricti
 
 `relations` is an object keyed by `schema.table`, not an array. `getMetaDataPublic` returns only relations that are readable without credentials: a protected relation is left out instead of failing the request, so asking for one by name gives `{ relations: {} }`. An unknown database throws `CentiaApiError` (`404 DATABASE_NOT_FOUND`; older servers answer `400`).
 
+`getMetaValues` lists the groups and tags in use on the relations of the database, across every schema — use them as suggestions when setting `group` or `tags`:
+
+```ts
+const { groups, tags } = await metadata.getMetaValues()
+// { groups: ['Nature', 'Roads'], tags: ['plan', 'water, sewage'] }
+```
+
+Each list holds a value once, is sorted and has no empty values. Groups are listed as stored (`Roads` and `roads` are two groups), a tag may contain a comma, and names from schemas the caller has no privileges in are included. In a patch, `title`, `abstract` and `group` take `null` to clear them (a `null` group takes the relation out of its group), and `tags` takes `null` or `[]` to remove them all.
+
 ### Relation and column settings
 
 Besides the descriptive metadata (`title`, `abstract`, `group`, `tags`, `properties`, ...), a relation carries settings that decide how it is served, and each column settings for how clients present it. `getMetaData` returns them and `patchMetaData` sets them:
@@ -826,10 +835,11 @@ const some = await symbols.getSymbol(['arrow', 'circle']) // array, in the order
 ```ts
 const options = await new ServerOptions(http).getOptions()
 // { base_layers: [{ id: 'osm', name: 'OSM' }, ...], map_attribution: '...', sub_domains_for_tiles: null,
-//   open_id: null, client_keys: { bing: null, google: '...', digital_globe: null, here: null } }
+//   open_id: null, client_keys: { bing: null, google: '...', digital_globe: null, here: null },
+//   host: 'https://gc2.example.com' }
 ```
 
-All five keys are always present. A base layer has at least `id` and `name` and may carry more (`db`, `host`, `abstract`, ...). `open_id` is `null` when OpenID Connect is not configured and never holds a client secret. The keys in `client_keys` are the ones the browser itself sends to the provider.
+All six keys are always present. A base layer has at least `id` and `name` and may carry more (`db`, `host`, `abstract`, ...). `open_id` is `null` when OpenID Connect is not configured and never holds a client secret. The keys in `client_keys` are the ones the browser itself sends to the provider. `host` is the public address of the server (scheme, host name and port, no trailing slash) as set on the server, never taken from the request, so a client that calls the server on an internal address still gets the public one; it is `null` when the server has no `host` set — use the address you already have then.
 
 `Legends` wraps `/api/v4/legends`: the legend of one or more layers, with a small PNG icon per class. The endpoint accepts a Bearer token, HTTP Basic or no credentials; a token must belong to the `database` in the path (`401 TOKEN_DATABASE_MISMATCH` otherwise). An unknown database answers `404 DATABASE_NOT_FOUND`.
 

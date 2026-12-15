@@ -37,7 +37,7 @@ export interface OptionsClientKeys {
   here: { app_id: string | null; app_code: string | null } | null;
 }
 
-/** Server settings for map clients. All five keys are always present. */
+/** Server settings for map clients. All six keys are always present. */
 export interface ServerOptionsResponse {
   /** The base layers configured on the server, in the order they are offered. */
   base_layers: OptionsBaseLayer[];
@@ -48,6 +48,14 @@ export interface ServerOptionsResponse {
   /** null when OpenID Connect is not configured. */
   open_id: OptionsOpenId | null;
   client_keys: OptionsClientKeys;
+  /**
+   * The address browsers reach the server on: scheme, host name and port,
+   * without a trailing slash. It is the server's `host` setting, never taken
+   * from the request, so a client that calls the server on an internal address
+   * still gets the public one. null when the server has no `host` set; use the
+   * address you already have then.
+   */
+  host: string | null;
 }
 
 /**
