@@ -11,6 +11,8 @@ import type {
   FunctionInfo,
   FunctionInvocationResult,
   FunctionInvocationRecord,
+  FunctionInvocationSummary,
+  GetInvocationsOptions,
   AsyncInvocationAccepted,
   DryRunResult,
   LocationResponse,
@@ -101,6 +103,22 @@ export default class Functions {
     return this.client.request<FunctionInvocationRecord>({
       path: `api/v4/functions/${encodeURIComponent(name)}/invocations/${encodeURIComponent(id)}`,
       method: 'GET',
+    });
+  }
+
+  /**
+   * List invocations across all functions, newest first. Returns summaries
+   * (no request/response/logs); use `getInvocation` for the full record.
+   */
+  async getInvocations(options: GetInvocationsOptions = {}): Promise<FunctionInvocationSummary[]> {
+    const query: Record<string, string> = {};
+    if (options.function !== undefined) query.function = options.function;
+    if (options.status !== undefined) query.status = options.status;
+    if (options.limit !== undefined) query.limit = String(options.limit);
+    return this.client.request<FunctionInvocationSummary[]>({
+      path: 'api/v4/functions/invocations',
+      method: 'GET',
+      ...(Object.keys(query).length > 0 ? { query } : {}),
     });
   }
 

@@ -125,6 +125,56 @@ describe('Functions', () => {
     expect(result).toEqual(rec);
   });
 
+  it('getInvocations lists invocations across all functions', async () => {
+    const rows = [
+      {
+        invocation: 'i3',
+        function: 'greet',
+        status: 'succeeded',
+        type: 'async',
+        trigger: 'manual',
+        username: 'ada',
+        error: null,
+        duration_ms: 12,
+        created: '2026-12-22T10:00:00Z',
+        finished: '2026-12-22T10:00:01Z',
+      },
+    ];
+    const fetchFn = mockFetch(200, rows);
+    const result = await createClient(fetchFn).provisioning.functions.getInvocations();
+
+    const [url, init] = lastCall(fetchFn);
+    expect(url).toBe('https://api.example.com/api/v4/functions/invocations');
+    expect(init.method).toBe('GET');
+    expect(result).toEqual(rows);
+  });
+
+  it('getInvocations passes function, status and limit as query parameters', async () => {
+    const fetchFn = mockFetch(200, []);
+    await createClient(fetchFn).provisioning.functions.getInvocations({
+      function: 'greet',
+      status: 'failed',
+      limit: 25,
+    });
+
+    const [url] = lastCall(fetchFn);
+    const parsed = new URL(url);
+    expect(parsed.pathname).toBe('/api/v4/functions/invocations');
+    expect(Object.fromEntries(parsed.searchParams)).toEqual({
+      function: 'greet',
+      status: 'failed',
+      limit: '25',
+    });
+  });
+
+  it('getInvocations omits unset filters from the query string', async () => {
+    const fetchFn = mockFetch(200, []);
+    await createClient(fetchFn).provisioning.functions.getInvocations({ status: 'running' });
+
+    const [url] = lastCall(fetchFn);
+    expect(url).toBe('https://api.example.com/api/v4/functions/invocations?status=running');
+  });
+
   it('getInterfaces requests text/plain', async () => {
     const ts = 'export interface Functions {}\n';
     const fetchFn = mockFetch(200, ts);

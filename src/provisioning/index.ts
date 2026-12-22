@@ -106,6 +106,10 @@ export type {
   AsyncInvocationAccepted,
   DryRunResult,
   FunctionInvocationRecord,
+  FunctionInvocationSummary,
+  FunctionInvocationType,
+  FunctionInvocationTrigger,
+  GetInvocationsOptions,
   // Metadata
   MetadataAuthentication,
   MetadataFieldInfo,

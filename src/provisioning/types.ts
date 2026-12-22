@@ -471,18 +471,46 @@ export interface DryRunResult {
   output_schema?: unknown;
 }
 
-/** A stored invocation record (from GET .../invocations/{id}). */
-export interface FunctionInvocationRecord {
+/** How an invocation was started: synchronously (waited on) or queued. */
+export type FunctionInvocationType = 'sync' | 'async';
+
+/** What started an invocation. */
+export type FunctionInvocationTrigger = 'manual' | 'schedule' | 'event';
+
+/**
+ * Summary of an invocation as returned by the list endpoints
+ * (GET /api/v4/functions/invocations). Carries no request/response/logs —
+ * fetch the full record with `getInvocation` for those.
+ */
+export interface FunctionInvocationSummary {
   invocation: string;
   function: string;
   status: FunctionStatus;
+  type: FunctionInvocationType;
+  trigger: FunctionInvocationTrigger;
+  /** User who started the invocation; null when started by the system. */
+  username: string | null;
+  error: string | null;
+  duration_ms: number | null;
+  created: string;
+  finished: string | null;
+}
+
+/** Filters for `Functions.getInvocations`. All optional. */
+export interface GetInvocationsOptions {
+  /** Only invocations of this function. */
+  function?: string;
+  /** Only invocations in this state. */
+  status?: FunctionStatus;
+  /** Maximum number of invocations to return: 1–1000, server default 100. Values outside the range are rejected with 400. */
+  limit?: number;
+}
+
+/** A stored invocation record (from GET .../invocations/{id}). */
+export interface FunctionInvocationRecord extends FunctionInvocationSummary {
   request?: unknown;
   response?: unknown;
   logs?: string | null;
-  error?: string | null;
-  duration_ms?: number | null;
-  created?: string | null;
-  finished?: string | null;
 }
 
 // ===== Metadata types =====
